@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: recetas-api
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: LLM_BASE_URL
+        value: https://generativelanguage.googleapis.com/v1beta/openai/
+      - key: LLM_API_KEY
+        sync: false
+      - key: LLM_MODEL
+        value: gemini-2.5-flash
+      - key: ALLOWED_ORIGINS
+        value: https://recetas-web.dksaa.com
+
+  - type: web
+    name: recetas-web
+    runtime: static
+    staticPublishPath: web
