@@ -18,10 +18,12 @@ def _fake_completion(payload: dict):
 
 
 @pytest.fixture(autouse=True)
-def limpiar_cache():
+def limpiar_estado():
     main.cache_recetas.clear()
+    main.historial_ips.clear()
     yield
     main.cache_recetas.clear()
+    main.historial_ips.clear()
 
 
 def test_hola_sumar():
@@ -31,10 +33,12 @@ def test_hola_sumar():
     assert r.json() == {"resultado": 20.0}
 
 
-def test_estado_salud():
+def test_estado_salud_y_cabeceras():
     client = TestClient(main.app)
     r = client.get("/")
     assert r.status_code == 200
+    assert r.headers["X-Content-Type-Options"] == "nosniff"
+    assert r.headers["X-Frame-Options"] == "DENY"
     data = r.json()
     assert data["estado"] == "ok"
     assert "proveedor" in data
@@ -64,25 +68,51 @@ def test_generar_recetas_y_cache(monkeypatch):
     assert r1.json()[0]["tiempo_minutos"] == 35
     assert mock_create.call_count == 1
 
-    # Segunda petición idéntica: debe responder desde caché sin llamar al LLM
     r2 = client.get("/recetas/generar", params={"tipo": "postres", "cantidad": 1, "sin": "gluten"})
     assert r2.status_code == 200
     assert r2.headers["X-Cache"] == "HIT"
     assert mock_create.call_count == 1
 
 
-def test_validacion_parametros():
+def test_validacion_parametros_y_caracteres():
     client = TestClient(main.app)
     assert client.get("/recetas/generar").status_code == 422
     assert client.get("/recetas/generar", params={"tipo": "a"}).status_code == 422
     assert client.get("/recetas/generar", params={"tipo": "postres", "cantidad": 99}).status_code == 422
+    assert client.get("/recetas/generar", params={"tipo": "<script>alert(1)</script>"}).status_code == 422
+
+
+def test_rate_limit_por_ip(monkeypatch):
+    payload = {
+        "recetas": [
+            {
+                "receta_nombre": "Tostada con tomate",
+                "tiempo_minutos": 5,
+                "dificultad": "fácil",
+                "ingredientes": ["Pan", "Tomate", "Aceite"],
+                "pasos": ["Tostar el pan.", "Añadir tomate rallado y aceite."],
+            }
+        ]
+    }
+    monkeypatch.setattr(main.client.chat.completions, "create", MagicMock(return_value=_fake_completion(payload)))
+    client = TestClient(main.app)
+
+    for _ in range(main.RATE_LIMIT_MAX):
+        r = client.get("/recetas/generar", params={"tipo": "desayunos", "cantidad": 1})
+        assert r.status_code == 200
+
+    r_extra = client.get("/recetas/generar", params={"tipo": "desayunos", "cantidad": 1})
+    assert r_extra.status_code == 429
 
 
 def test_error_rate_limit_devuelve_429(monkeypatch):
     req = httpx.Request("POST", "https://example.com")
     resp = httpx.Response(429, request=req)
-    mock_create = MagicMock(side_effect=RateLimitError("cuota agotada", response=resp, body=None))
-    monkeypatch.setattr(main.client.chat.completions, "create", mock_create)
+    monkeypatch.setattr(
+        main.client.chat.completions,
+        "create",
+        MagicMock(side_effect=RateLimitError("cuota agotada", response=resp, body=None)),
+    )
 
     client = TestClient(main.app)
     r = client.get("/recetas/generar", params={"tipo": "postres"})
@@ -91,8 +121,11 @@ def test_error_rate_limit_devuelve_429(monkeypatch):
 
 def test_error_proveedor_devuelve_502(monkeypatch):
     req = httpx.Request("POST", "https://example.com")
-    mock_create = MagicMock(side_effect=APIError("fallo proveedor", request=req, body=None))
-    monkeypatch.setattr(main.client.chat.completions, "create", mock_create)
+    monkeypatch.setattr(
+        main.client.chat.completions,
+        "create",
+        MagicMock(side_effect=APIError("fallo proveedor", request=req, body=None)),
+    )
 
     client = TestClient(main.app)
     r = client.get("/recetas/generar", params={"tipo": "postres"})
@@ -100,8 +133,11 @@ def test_error_proveedor_devuelve_502(monkeypatch):
 
 
 def test_esquema_invalido_devuelve_502(monkeypatch):
-    mock_create = MagicMock(return_value=_fake_completion({"mal": "formato"}))
-    monkeypatch.setattr(main.client.chat.completions, "create", mock_create)
+    monkeypatch.setattr(
+        main.client.chat.completions,
+        "create",
+        MagicMock(return_value=_fake_completion({"mal": "formato"})),
+    )
 
     client = TestClient(main.app)
     r = client.get("/recetas/generar", params={"tipo": "postres"})

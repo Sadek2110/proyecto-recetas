@@ -1,8 +1,8 @@
-# API de Recetas con IA y FastAPI
+# API de Recetas con FastAPI
 
-Genera recetas estructuradas en JSON usando **Google Gemini** o **Groq** a través del cliente estándar `openai`, con validación Pydantic, CORS configurable, caché en memoria y pruebas automatizadas con `pytest`.
+Proyecto de la U5 (Estructuras de control en Python). Es una API hecha con FastAPI que devuelve recetas en JSON usando Gemini o Groq mediante el cliente `openai`, junto con una página web sencilla para consultarlas.
 
-## Instalación local
+## Cómo arrancarlo en local
 
 ```bash
 python -m venv .venv
@@ -11,41 +11,30 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-Copia `.env.ejemplo` a `.env`, deja activo el bloque de tu proveedor y pega tu API key.
-
-## Uso
+Copia `.env.ejemplo` a `.env`, deja activo el proveedor que prefieras (Gemini o Groq) y pon tu clave.
 
 ```bash
-# Arrancar la API (puerto 8000)
+# Terminal 1: API en el puerto 8000
 fastapi dev main.py
 
-# Servir el cliente web (en otra terminal, puerto 5500)
+# Terminal 2: web en el puerto 5500
 python -m http.server 5500
 ```
 
 - Documentación interactiva: `http://127.0.0.1:8000/docs`
-- Ejemplo de endpoint: `http://127.0.0.1:8000/recetas/generar?tipo=postres&cantidad=3&idioma=español&sin=gluten`
+- Ejemplo: `http://127.0.0.1:8000/recetas/generar?tipo=postres&cantidad=3&sin=gluten`
 - Cliente web: `http://localhost:5500/index.html`
 
-## Tests
+## Pruebas
 
 ```bash
 pytest -v
 ```
 
-## Estructura
+## Archivos
 
-```
-proyecto_recetas/
-├── main.py            # API FastAPI con salida estructurada, CORS y caché
-├── hola.py            # API introductoria (Parte 3 y Ejercicio 4: /sumar)
-├── index.html         # Cliente web responsive
-├── test_main.py       # Pruebas unitarias con pytest + TestClient
-├── requirements.txt   # Dependencias Python
-├── .env.ejemplo       # Plantilla de variables de entorno (sin secretos)
-├── .python-version    # Versión de Python para Render
-├── Dockerfile         # Contenedor de la API
-├── Dockerfile.web     # Contenedor Nginx para el cliente web
-├── render.yaml        # Blueprint opcional para Render
-└── .gitignore         # Excluye .env y .venv
-```
+- `main.py`: API principal (salida estructurada con Pydantic, CORS, caché, límite de peticiones por IP y cabeceras de seguridad).
+- `hola.py`: API de prueba de la Parte 3 con el endpoint `/sumar`.
+- `index.html` y `web/`: cliente web y su contenedor Nginx.
+- `test_main.py`: pruebas con `pytest` y `TestClient` simulando la IA.
+- `Dockerfile`, `render.yaml`, `.python-version`, `.env.ejemplo` y `requirements.txt`.
